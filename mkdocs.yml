@@ -1,0 +1,22 @@
+site_name: OnnxRuntime
+site_description: Unified C++20 and Python ONNX Runtime inference session wrapper
+repo_url: https://github.com/imessam/OnnxRuntime
+repo_name: imessam/OnnxRuntime
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [python]
+
+nav:
+  - Home: index.md
+  - C++ API: cpp_api.md
+  - Python API: python_api.md
+  - Changelog: changes.md

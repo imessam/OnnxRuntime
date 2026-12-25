@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libopencv-dev libgtest-dev clang-tidy
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Download ONNX Runtime
+        run: |
+          mkdir -p third_party
+          curl -L -f -o /tmp/ort.tgz \
+            https://github.com/microsoft/onnxruntime/releases/download/v1.21.0/onnxruntime-linux-x64-1.21.0.tgz
+          tar -xzf /tmp/ort.tgz -C third_party
+          rm /tmp/ort.tgz
+
+      - name: Configure, build, and test (C++)
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DONNXRUNTIME_ROOT_DIR=$PWD/third_party/onnxruntime-linux-x64-1.21.0
+          cmake --build build -j$(nproc)
+          ctest --test-dir build --output-on-failure
+
+      - name: Run clang-tidy
+        run: clang-tidy -p build --warnings-as-errors='*' cpp/src/*.cpp
+
+      - name: Run Python tests and build docs (strict)
+        run: |
+          uv pip install --system ".[test,docs]"
+          pytest
+          mkdocs build --strict
