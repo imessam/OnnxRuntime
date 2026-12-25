@@ -1,6 +1,6 @@
 # OnnxRuntime
 
-Unified **C++20** (`onnx_rt::OnnxRuntimeSession`) and **Python** (`onnx_runtime_wrapper.OnnxRuntimeSession`) ONNX Runtime inference wrapper supporting TensorRT V2 dynamic-batch profiles, FP16 engine caching, CUDA/CPU fallback, and zero-cast FP16 I/O. Uses [`imessam/Logger`](https://github.com/imessam/Logger) as a git submodule.
+Unified **C++23** (`onnx_rt::OnnxRuntimeSession`, `onnx_rt::OnnxUtils`, `onnx_rt::OnnxError` with `std::expected`) and **Python** (`onnx_runtime_wrapper.OnnxRuntimeSession`) ONNX Runtime inference wrapper supporting TensorRT V2 dynamic-batch profiles, FP16 engine caching, CUDA/CPU fallback, and zero-cast FP16 I/O. Uses [`imessam/Logger`](https://github.com/imessam/Logger) as a git submodule.
 
 ## CMake Submodule Usage
 

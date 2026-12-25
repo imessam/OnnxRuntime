@@ -1,30 +1,25 @@
 #include "onnx_runtime/onnx_types.hpp"
 
+#include <logger.h>
+
 #include <algorithm>
 #include <cctype>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 
 namespace onnx_rt {
 
-namespace {
+auto OnnxUtils::toLowerAscii(std::string_view input) -> std::string {
+  std::string out(input);
+  std::ranges::transform(out, out.begin(), [](unsigned char chr) -> char {
+    return static_cast<char>(std::tolower(chr));
+  });
+  return out;
+}
 
-class TypesDetail {
-public:
-  [[nodiscard]] static auto toLower(std::string_view input) -> std::string {
-    std::string out(input);
-    std::ranges::transform(out, out.begin(), [](unsigned char chr) -> char {
-      return static_cast<char>(std::tolower(chr));
-    });
-    return out;
-  }
-};
-
-} // namespace
-
-auto providerFromString(std::string_view provider) -> Provider {
-  const std::string lower = TypesDetail::toLower(provider);
+auto OnnxUtils::providerFromString(std::string_view provider)
+    -> std::expected<Provider, OnnxError> {
+  const std::string lower = toLowerAscii(provider);
   if (lower == "auto" || lower.empty()) {
     return Provider::AUTO;
   }
@@ -37,11 +32,13 @@ auto providerFromString(std::string_view provider) -> Provider {
   if (lower == "cpu") {
     return Provider::CPU;
   }
-  throw std::invalid_argument("Unsupported provider '" + std::string(provider) +
-                              "'. Expected auto, tensorrt, cuda, or cpu.");
+  logger::err("OnnxUtils") << "Unsupported provider '" << provider
+                           << "'. Expected auto, tensorrt, cuda, or cpu.";
+  return std::unexpected(OnnxError::InvalidProvider);
 }
 
-auto providerToString(Provider provider) -> std::string_view {
+auto OnnxUtils::providerToString(Provider provider) noexcept
+    -> std::string_view {
   switch (provider) {
   case Provider::AUTO:
     return "auto";
@@ -55,7 +52,8 @@ auto providerToString(Provider provider) -> std::string_view {
   return "auto";
 }
 
-auto tensor_type_to_string(ONNXTensorElementDataType type) -> const char * {
+auto OnnxUtils::tensorTypeToString(ONNXTensorElementDataType type) noexcept
+    -> std::string_view {
   switch (type) {
   case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
     return "float32";
@@ -78,7 +76,7 @@ auto tensor_type_to_string(ONNXTensorElementDataType type) -> const char * {
   }
 }
 
-auto shape_to_string(const std::vector<int64_t> &shape) -> std::string {
+auto OnnxUtils::shapeToString(std::span<const int64_t> shape) -> std::string {
   std::ostringstream stream;
   stream << "[";
   for (size_t idx = 0U; idx < shape.size(); ++idx) {

@@ -2,20 +2,16 @@ cmake_minimum_required(VERSION 3.15...3.31)
 
 get_filename_component(_ort_wrapper_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 include(${_ort_wrapper_root}/libs/CMakeLists.txt)
+include(${_ort_wrapper_root}/cpp/cmake/common.cmake)
 
 if(NOT TARGET onnx_runtime_wrapper)
-  find_package(Threads REQUIRED)
-  find_package(OpenCV REQUIRED)
-
-  include(${_ort_wrapper_root}/cpp/cmake/find_onnxruntime.cmake)
-
   add_library(onnx_runtime_wrapper STATIC
     ${CMAKE_CURRENT_LIST_DIR}/onnx_types.cpp
     ${CMAKE_CURRENT_LIST_DIR}/onnx_runtime.cpp
   )
   add_library(onnx_runtime::onnx_runtime ALIAS onnx_runtime_wrapper)
 
-  target_compile_features(onnx_runtime_wrapper PUBLIC cxx_std_20)
+  target_compile_features(onnx_runtime_wrapper PUBLIC cxx_std_23)
 
   target_include_directories(onnx_runtime_wrapper PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/../include>

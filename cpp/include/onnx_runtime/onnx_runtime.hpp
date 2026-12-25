@@ -2,9 +2,11 @@
 
 #include "onnx_runtime/onnx_types.hpp"
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <onnxruntime_cxx_api.h>
 #include <opencv2/opencv.hpp>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,20 +17,36 @@ namespace onnx_rt {
  * @brief Unified ONNX Runtime inference session across detectors, extractors,
  * and depth models.
  *
- * Supports automatic provider fallback (TensorRT V2 with dynamic-batch
- * optimization profiles & FP16 engine cache -> CUDA -> CPU), thread-safe
- * Run() execution, N-D CV_32F input tensors, and zero-cast FP16 I/O.
+ * Uses C++23 std::expected with OnnxError for all fallible operations, zero
+ * exceptions in the public API, and zero mutable output parameters.
  */
 class OnnxRuntimeSession {
-public:
-  explicit OnnxRuntimeSession(std::string_view model_path,
-                              std::string_view device = "gpu",
-                              Provider try_provider = Provider::AUTO,
-                              std::string_view trt_cache_path = "",
-                              TrtProfileConfig trt_profile = {});
+private:
+  struct PrivateTag {};
 
-  void warmup(bool run_on_cpu = false);
-  void run(const cv::Mat &input_data, std::vector<cv::Mat> &outputs);
+  struct PreparedBuffers {
+    std::vector<int64_t> shape;
+    std::vector<float> float_data;
+    std::vector<uint16_t> fp16_data;
+  };
+
+public:
+  explicit OnnxRuntimeSession(PrivateTag /*tag*/, Provider try_provider,
+                              std::string_view trt_cache_path,
+                              TrtProfileConfig trt_profile);
+
+  [[nodiscard]] static auto create(std::string_view model_path,
+                                   std::string_view device = "gpu",
+                                   Provider try_provider = Provider::AUTO,
+                                   std::string_view trt_cache_path = "",
+                                   TrtProfileConfig trt_profile = {})
+      -> std::expected<std::unique_ptr<OnnxRuntimeSession>, OnnxError>;
+
+  [[nodiscard]] auto warmup(bool run_on_cpu = false)
+      -> std::expected<void, OnnxError>;
+
+  [[nodiscard]] auto run(const cv::Mat &input_data) const
+      -> std::expected<std::vector<cv::Mat>, OnnxError>;
 
   [[nodiscard]] auto getInputShape() const -> std::vector<int64_t>;
   [[nodiscard]] auto getInputName() const -> std::string;
@@ -38,19 +56,45 @@ public:
   [[nodiscard]] auto hasStaticBatchOne() const noexcept -> bool;
 
 private:
+  [[nodiscard]] auto init(std::string_view model_path,
+                          std::string_view device)
+      -> std::expected<void, OnnxError>;
+
   [[nodiscard]] auto getBestProviders(std::string_view device) const
       -> std::vector<std::string>;
 
-  void cacheModelMetadata();
-  void appendTensorRtProvider(Ort::SessionOptions &session_options) const;
+  [[nodiscard]] auto buildSessionOptions(std::string_view ep_name) const
+      -> std::expected<Ort::SessionOptions, OnnxError>;
+
+  [[nodiscard]] auto cacheModelMetadata() -> std::expected<void, OnnxError>;
+
+  [[nodiscard]] auto prepareBuffers(const cv::Mat &input_data) const
+      -> std::expected<PreparedBuffers, OnnxError>;
 
   [[nodiscard]] static auto resolveDim(int64_t model_dim, int profile_dim,
                                        int fallback_dim) noexcept -> int;
 
-  [[nodiscard]] auto createInputTensor(float *data_f32, size_t element_count,
-                                       const std::vector<int64_t> &shape,
-                                       std::vector<uint16_t> &fp16_buf) const
-      -> Ort::Value;
+  [[nodiscard]] static auto toLowerAscii(std::string_view input) -> std::string;
+
+  [[nodiscard]] static auto formatShapeSpec(std::string_view input_name,
+                                            int batch_size, int channels,
+                                            int height, int width)
+      -> std::string;
+
+  [[nodiscard]] static auto elementCountFromShape(
+      std::span<const int64_t> shape) -> std::expected<size_t, OnnxError>;
+
+  [[nodiscard]] static auto matFromFloatOutput(const Ort::Value &out_val,
+                                               std::span<const int64_t> shape)
+      -> std::expected<cv::Mat, OnnxError>;
+
+  [[nodiscard]] static auto matFromFp16Output(const Ort::Value &out_val,
+                                              std::span<const int64_t> shape)
+      -> std::expected<cv::Mat, OnnxError>;
+
+  static void releaseTrtOptions(OrtTensorRTProviderOptionsV2 *opts) noexcept;
+
+  [[nodiscard]] static auto sharedOrtEnv() -> Ort::Env &;
 
   std::string my_name_ = "OnnxRuntimeSession";
   std::unique_ptr<Ort::Session> session_;
