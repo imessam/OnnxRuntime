@@ -1,0 +1,14 @@
+build/
+cpp/build/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.onnx
+*.pt
+*.pth
+*.engine
+site/
+.pytest_cache/
+*.egg-info/
+dist/
