@@ -17,8 +17,8 @@ OnnxRuntimeSession::OnnxRuntimeSession(PrivateTag /*tag*/,
                                        Provider try_provider,
                                        std::string_view trt_cache_path,
                                        TrtProfileConfig trt_profile)
-    : memory_info_(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,
-                                              OrtMemTypeDefault)),
+    : memory_info_(
+          Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)),
       try_provider_(try_provider), trt_cache_path_(trt_cache_path),
       trt_profile_(std::move(trt_profile)) {}
 
@@ -27,18 +27,22 @@ auto OnnxRuntimeSession::create(std::string_view model_path,
                                 std::string_view trt_cache_path,
                                 TrtProfileConfig trt_profile)
     -> std::expected<std::unique_ptr<OnnxRuntimeSession>, OnnxError> {
+
   try {
     auto session = std::make_unique<OnnxRuntimeSession>(
         PrivateTag{}, try_provider, trt_cache_path, std::move(trt_profile));
+
     auto init_res = session->init(model_path, device);
+
     if (!init_res) {
       return std::unexpected(init_res.error());
     }
+
     return session;
+
   } catch (const std::exception &exc) {
-    logger::err("OnnxRuntimeSession")
-        << "Failed to construct session for '" << model_path
-        << "': " << exc.what();
+    logger::err("OnnxRuntimeSession") << "Failed to construct session for '"
+                                      << model_path << "': " << exc.what();
     return std::unexpected(OnnxError::SessionInitFailed);
   }
 }
@@ -46,12 +50,18 @@ auto OnnxRuntimeSession::create(std::string_view model_path,
 auto OnnxRuntimeSession::init(std::string_view model_path,
                               std::string_view device)
     -> std::expected<void, OnnxError> {
+
+  logger::info(my_name_) << "Creating session for " << model_path << " on "
+                         << device;
+
   const std::string dev_lower = toLowerAscii(device);
+
   if (dev_lower != "gpu" && dev_lower != "cpu") {
     logger::err(my_name_) << "Unsupported device '" << device
                           << "'. Expected 'gpu' or 'cpu'.";
     return std::unexpected(OnnxError::InvalidDevice);
   }
+
   if (!std::filesystem::exists(model_path)) {
     logger::err(my_name_) << "Model not found: " << model_path;
     return std::unexpected(OnnxError::ModelNotFound);
@@ -66,13 +76,13 @@ auto OnnxRuntimeSession::init(std::string_view model_path,
   const std::string model_path_str(model_path);
   bool initialized = false;
   std::string last_error;
+
   for (const auto &ep_name : candidates) {
     auto opts_res = buildSessionOptions(ep_name);
     if (!opts_res) {
       last_error = std::string(OnnxUtils::errorToString(opts_res.error()));
-      logger::warn(my_name_)
-          << "Provider " << ep_name << " options failed (" << last_error
-          << "); trying next provider";
+      logger::warn(my_name_) << "Provider " << ep_name << " options failed ("
+                             << last_error << "); trying next provider";
       continue;
     }
 
@@ -110,6 +120,9 @@ auto OnnxRuntimeSession::init(std::string_view model_path,
 
 auto OnnxRuntimeSession::getBestProviders(std::string_view device) const
     -> std::vector<std::string> {
+
+  logger::info(my_name_) << "Getting best providers for " << device;
+
   if (device == "cpu" || try_provider_ == Provider::CPU) {
     return {CPU_EP_NAME};
   }
@@ -133,11 +146,15 @@ auto OnnxRuntimeSession::getBestProviders(std::string_view device) const
     }
   }
   selected.emplace_back(CPU_EP_NAME);
+
   return selected;
 }
 
 auto OnnxRuntimeSession::buildSessionOptions(std::string_view ep_name) const
     -> std::expected<Ort::SessionOptions, OnnxError> {
+
+  logger::info(my_name_) << "Building session options for " << ep_name;
+
   try {
     Ort::SessionOptions session_options;
     const unsigned int hw_threads = std::thread::hardware_concurrency();
@@ -158,9 +175,8 @@ auto OnnxRuntimeSession::buildSessionOptions(std::string_view ep_name) const
       if (OrtStatus *create_status =
               Ort::GetApi().CreateTensorRTProviderOptions(&raw_opts);
           create_status != nullptr) {
-        logger::err(my_name_)
-            << "CreateTensorRTProviderOptions failed: "
-            << Ort::GetApi().GetErrorMessage(create_status);
+        logger::err(my_name_) << "CreateTensorRTProviderOptions failed: "
+                              << Ort::GetApi().GetErrorMessage(create_status);
         Ort::GetApi().ReleaseStatus(create_status);
         return std::unexpected(OnnxError::SessionInitFailed);
       }
@@ -204,12 +220,12 @@ auto OnnxRuntimeSession::buildSessionOptions(std::string_view ep_name) const
         values.push_back(max_spec.c_str());
       }
 
-      if (OrtStatus *update_status = Ort::GetApi().UpdateTensorRTProviderOptions(
-              trt_opts.get(), keys.data(), values.data(), keys.size());
+      if (OrtStatus *update_status =
+              Ort::GetApi().UpdateTensorRTProviderOptions(
+                  trt_opts.get(), keys.data(), values.data(), keys.size());
           update_status != nullptr) {
-        logger::err(my_name_)
-            << "UpdateTensorRTProviderOptions failed: "
-            << Ort::GetApi().GetErrorMessage(update_status);
+        logger::err(my_name_) << "UpdateTensorRTProviderOptions failed: "
+                              << Ort::GetApi().GetErrorMessage(update_status);
         Ort::GetApi().ReleaseStatus(update_status);
         return std::unexpected(OnnxError::SessionInitFailed);
       }
@@ -225,7 +241,11 @@ auto OnnxRuntimeSession::buildSessionOptions(std::string_view ep_name) const
   }
 }
 
-auto OnnxRuntimeSession::cacheModelMetadata() -> std::expected<void, OnnxError> {
+auto OnnxRuntimeSession::cacheModelMetadata()
+    -> std::expected<void, OnnxError> {
+
+  logger::info(my_name_) << "Caching model metadata";
+
   try {
     Ort::AllocatorWithDefaultOptions allocator;
 #if ORT_API_VERSION <= 11
@@ -259,7 +279,8 @@ auto OnnxRuntimeSession::cacheModelMetadata() -> std::expected<void, OnnxError> 
       logger::info(my_name_)
           << "Output " << idx << ": name=" << out_name
           << " shape=" << OnnxUtils::shapeToString(out_info.GetShape())
-          << " type=" << OnnxUtils::tensorTypeToString(out_info.GetElementType());
+          << " type="
+          << OnnxUtils::tensorTypeToString(out_info.GetElementType());
     }
     for (const auto &name : output_names_) {
       output_name_ptrs_.push_back(name.c_str());
@@ -273,6 +294,9 @@ auto OnnxRuntimeSession::cacheModelMetadata() -> std::expected<void, OnnxError> 
 
 auto OnnxRuntimeSession::prepareBuffers(const cv::Mat &input_data) const
     -> std::expected<PreparedBuffers, OnnxError> {
+
+  logger::info(my_name_) << "Preparing buffers for input tensor";
+
   if (input_data.empty()) {
     logger::err(my_name_) << "run() received empty input tensor";
     return std::unexpected(OnnxError::EmptyInput);
@@ -290,7 +314,9 @@ auto OnnxRuntimeSession::prepareBuffers(const cv::Mat &input_data) const
   cv::Mat contiguous =
       input_data.isContinuous() ? input_data : input_data.clone();
   PreparedBuffers buffers;
+
   buffers.shape.reserve(static_cast<size_t>(contiguous.dims));
+
   for (int dim_idx = 0; dim_idx < contiguous.dims; ++dim_idx) {
     buffers.shape.push_back(static_cast<int64_t>(contiguous.size[dim_idx]));
   }
@@ -299,6 +325,7 @@ auto OnnxRuntimeSession::prepareBuffers(const cv::Mat &input_data) const
   if (!count_res) {
     return std::unexpected(count_res.error());
   }
+
   const size_t element_count = *count_res;
 
   if (input_type_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
@@ -320,6 +347,9 @@ auto OnnxRuntimeSession::prepareBuffers(const cv::Mat &input_data) const
 
 auto OnnxRuntimeSession::warmup(bool run_on_cpu)
     -> std::expected<void, OnnxError> {
+
+  logger::info(my_name_) << "Warming up the session";
+
   if (!run_on_cpu && active_provider_ == CPU_EP_NAME) {
     return {};
   }
@@ -327,9 +357,9 @@ auto OnnxRuntimeSession::warmup(bool run_on_cpu)
     return {};
   }
 
-  const int channels = resolveDim(input_shape_[CHANNEL_DIM_IDX],
-                                  trt_profile_.channels,
-                                  DEFAULT_FALLBACK_CHANNELS);
+  const int channels =
+      resolveDim(input_shape_[CHANNEL_DIM_IDX], trt_profile_.channels,
+                 DEFAULT_FALLBACK_CHANNELS);
   const int height = resolveDim(input_shape_[HEIGHT_DIM_IDX],
                                 trt_profile_.height, DEFAULT_FALLBACK_SIZE);
   const int width = resolveDim(input_shape_[WIDTH_DIM_IDX], trt_profile_.width,
@@ -338,24 +368,31 @@ auto OnnxRuntimeSession::warmup(bool run_on_cpu)
   const std::array<int, 4> dims{DEFAULT_WARMUP_BATCH, channels, height, width};
   const cv::Mat dummy(4, dims.data(), CV_32F, cv::Scalar(0.0F));
   const auto run_res = run(dummy);
+
   if (!run_res) {
     logger::err(my_name_) << "Warmup failed: "
                           << OnnxUtils::errorToString(run_res.error());
     return std::unexpected(OnnxError::WarmupFailed);
   }
+
   return {};
 }
 
 auto OnnxRuntimeSession::run(const cv::Mat &input_data) const
     -> std::expected<std::vector<cv::Mat>, OnnxError> {
+
+  logger::info(my_name_) << "Running inference";
+
   auto buffers_res = prepareBuffers(input_data);
   if (!buffers_res) {
     return std::unexpected(buffers_res.error());
   }
+
   PreparedBuffers buffers = std::move(*buffers_res);
 
   try {
     Ort::Value input_tensor{nullptr};
+
     if (input_type_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
       input_tensor = Ort::Value::CreateTensor(
           memory_info_, static_cast<void *>(buffers.fp16_data.data()),
@@ -369,38 +406,45 @@ auto OnnxRuntimeSession::run(const cv::Mat &input_data) const
     }
 
     const char *in_name_ptr = input_name_.c_str();
-    auto out_tensors = session_->Run(Ort::RunOptions{nullptr}, &in_name_ptr,
-                                     &input_tensor, 1U,
-                                     output_name_ptrs_.data(),
-                                     output_name_ptrs_.size());
+    auto out_tensors =
+        session_->Run(Ort::RunOptions{nullptr}, &in_name_ptr, &input_tensor, 1U,
+                      output_name_ptrs_.data(), output_name_ptrs_.size());
 
     std::vector<cv::Mat> outputs;
     outputs.reserve(out_tensors.size());
+
     for (const auto &out_val : out_tensors) {
+
       auto info = out_val.GetTensorTypeAndShapeInfo();
       const auto shape = info.GetShape();
       const auto elem_type = info.GetElementType();
+
       if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+
         auto mat_res = matFromFp16Output(out_val, shape);
         if (!mat_res) {
           return std::unexpected(mat_res.error());
         }
+
         outputs.push_back(std::move(*mat_res));
+
       } else if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+
         auto mat_res = matFromFloatOutput(out_val, shape);
         if (!mat_res) {
           return std::unexpected(mat_res.error());
         }
+
         outputs.push_back(std::move(*mat_res));
       } else {
-        logger::err(my_name_)
-            << "Unsupported output type: "
-            << OnnxUtils::tensorTypeToString(elem_type);
+        logger::err(my_name_) << "Unsupported output type: "
+                              << OnnxUtils::tensorTypeToString(elem_type);
         return std::unexpected(OnnxError::UnsupportedOutputType);
       }
     }
 
     return outputs;
+
   } catch (const std::exception &exc) {
     logger::err(my_name_) << "Inference failed: " << exc.what();
     return std::unexpected(OnnxError::InferenceFailed);
@@ -409,6 +453,7 @@ auto OnnxRuntimeSession::run(const cv::Mat &input_data) const
 
 auto OnnxRuntimeSession::resolveDim(int64_t model_dim, int profile_dim,
                                     int fallback_dim) noexcept -> int {
+
   if (model_dim > 0) {
     return static_cast<int>(model_dim);
   }
@@ -436,43 +481,57 @@ auto OnnxRuntimeSession::formatShapeSpec(std::string_view input_name,
 
 auto OnnxRuntimeSession::elementCountFromShape(std::span<const int64_t> shape)
     -> std::expected<size_t, OnnxError> {
+
   size_t total = 1U;
+
   for (int64_t dim : shape) {
+
     if (dim <= 0) {
       logger::err("OnnxRuntimeSession")
           << "Dynamic or invalid tensor dimension: " << dim;
       return std::unexpected(OnnxError::InvalidInputDims);
     }
+
     total *= static_cast<size_t>(dim);
   }
+
   return total;
 }
 
 auto OnnxRuntimeSession::matFromFloatOutput(const Ort::Value &out_val,
                                             std::span<const int64_t> shape)
     -> std::expected<cv::Mat, OnnxError> {
+
   const auto total_res = elementCountFromShape(shape);
+
   if (!total_res) {
     return std::unexpected(total_res.error());
   }
+
   std::vector<int> sizes;
   sizes.reserve(shape.size());
+
   for (int64_t dim : shape) {
     sizes.push_back(static_cast<int>(dim));
   }
+
   cv::Mat result(static_cast<int>(sizes.size()), sizes.data(), CV_32F);
   const auto *src = out_val.GetTensorData<float>();
+
   std::memcpy(result.data, src, (*total_res) * sizeof(float));
+
   return result;
 }
 
 auto OnnxRuntimeSession::matFromFp16Output(const Ort::Value &out_val,
                                            std::span<const int64_t> shape)
     -> std::expected<cv::Mat, OnnxError> {
+
   const auto total_res = elementCountFromShape(shape);
   if (!total_res) {
     return std::unexpected(total_res.error());
   }
+
   const size_t total = *total_res;
   std::vector<uint16_t> fp16_data(total);
   const void *raw_src = out_val.GetTensorRawData();
@@ -488,6 +547,7 @@ auto OnnxRuntimeSession::matFromFp16Output(const Ort::Value &out_val,
   for (int64_t dim : shape) {
     sizes.push_back(static_cast<int>(dim));
   }
+
   cv::Mat result(static_cast<int>(sizes.size()), sizes.data(), CV_32F);
   std::memcpy(result.data, flat_f32.data, total * sizeof(float));
   return result;
@@ -495,6 +555,7 @@ auto OnnxRuntimeSession::matFromFp16Output(const Ort::Value &out_val,
 
 void OnnxRuntimeSession::releaseTrtOptions(
     OrtTensorRTProviderOptionsV2 *opts) noexcept {
+
   if (opts != nullptr) {
     Ort::GetApi().ReleaseTensorRTProviderOptions(opts);
   }

@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.15...3.31)
 
 get_filename_component(_ort_wrapper_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-include(${_ort_wrapper_root}/libs/CMakeLists.txt)
 include(${_ort_wrapper_root}/cpp/cmake/common.cmake)
 
 if(NOT TARGET onnx_runtime_wrapper)
