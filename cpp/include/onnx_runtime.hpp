@@ -1,6 +1,6 @@
 #pragma once
 
-#include "onnx_runtime/onnx_types.hpp"
+#include "onnx_types.hpp"
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -56,8 +56,7 @@ public:
   [[nodiscard]] auto hasStaticBatchOne() const noexcept -> bool;
 
 private:
-  [[nodiscard]] auto init(std::string_view model_path,
-                          std::string_view device)
+  [[nodiscard]] auto init(std::string_view model_path, std::string_view device)
       -> std::expected<void, OnnxError>;
 
   [[nodiscard]] auto getBestProviders(std::string_view device) const
@@ -81,8 +80,9 @@ private:
                                             int height, int width)
       -> std::string;
 
-  [[nodiscard]] static auto elementCountFromShape(
-      std::span<const int64_t> shape) -> std::expected<size_t, OnnxError>;
+  [[nodiscard]] static auto
+  elementCountFromShape(std::span<const int64_t> shape)
+      -> std::expected<size_t, OnnxError>;
 
   [[nodiscard]] static auto matFromFloatOutput(const Ort::Value &out_val,
                                                std::span<const int64_t> shape)

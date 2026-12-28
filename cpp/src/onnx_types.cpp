@@ -1,4 +1,4 @@
-#include "onnx_runtime/onnx_types.hpp"
+#include "onnx_types.hpp"
 
 #include <logger.h>
 
