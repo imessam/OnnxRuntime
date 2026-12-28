@@ -28,7 +28,7 @@ enum class OnnxError : std::uint8_t {
   InvalidInputDims,
   InferenceFailed,
   UnsupportedOutputType,
-  WarmupFailed
+  WarmupFailed,
 };
 
 /**
