@@ -295,7 +295,7 @@ auto OnnxRuntimeSession::cacheModelMetadata()
 auto OnnxRuntimeSession::prepareBuffers(const cv::Mat &input_data) const
     -> std::expected<PreparedBuffers, OnnxError> {
 
-  logger::info(my_name_) << "Preparing buffers for input tensor";
+  // logger::info(my_name_) << "Preparing buffers for input tensor";
 
   if (input_data.empty()) {
     logger::err(my_name_) << "run() received empty input tensor";
@@ -381,7 +381,7 @@ auto OnnxRuntimeSession::warmup(bool run_on_cpu)
 auto OnnxRuntimeSession::run(const cv::Mat &input_data) const
     -> std::expected<std::vector<cv::Mat>, OnnxError> {
 
-  logger::info(my_name_) << "Running inference";
+  // logger::info(my_name_) << "Running inference";
 
   auto buffers_res = prepareBuffers(input_data);
   if (!buffers_res) {
